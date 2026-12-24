@@ -1,0 +1,6 @@
+{
+  "name": "WardSync",
+  "description": "Hospital movement-reduction management system unifying bedside rounds, consolidated porter dispatch, lab/pharmacy handoffs, and live corridor load visibility.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

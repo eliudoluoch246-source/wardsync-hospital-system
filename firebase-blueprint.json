@@ -1,0 +1,258 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "User Account",
+      "description": "Private authenticated staff account profile including email PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["admin", "doctor", "nurse", "porter", "pharmacist", "lab_tech"] },
+        "department": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "hospitalId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "department", "hospitalId", "createdAt", "updatedAt"]
+    },
+    "StaffPublic": {
+      "title": "Staff Public Profile",
+      "description": "Non-PII staff profile used for assignment and roster visibility.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["admin", "doctor", "nurse", "porter", "pharmacist", "lab_tech"] },
+        "department": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "shiftZone": { "type": "string", "enum": ["ward_a", "ward_b", "nurse_hub", "lab", "pharmacy", "imaging", "outpatient", "porter_bay"] },
+        "hospitalId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "department", "shiftZone", "hospitalId", "updatedAt"]
+    },
+    "PatientRecord": {
+      "title": "Patient Record",
+      "description": "Full bedside patient routing record including compressed portrait thumbnail and department assignment.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hospitalId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "mrnCode": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "displayLabel": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "dateOfBirth": { "type": "string", "maxLength": 20 },
+        "gender": { "type": "string", "enum": ["female", "male", "other", "unspecified"] },
+        "bloodGroup": { "type": "string", "enum": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "unknown"] },
+        "departmentId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "assignedDoctorName": { "type": "string", "maxLength": 80 },
+        "allergies": { "type": "string", "maxLength": 180 },
+        "diagnosis": { "type": "string", "maxLength": 200 },
+        "photoUrl": { "type": "string", "maxLength": 95000 },
+        "bedCode": { "type": "string", "minLength": 2, "maxLength": 20, "pattern": "^[A-Za-z0-9\\-]+$" },
+        "zoneId": { "type": "string", "enum": ["ward_a", "ward_b", "nurse_hub", "lab", "pharmacy", "imaging", "outpatient", "porter_bay"] },
+        "mobilityLevel": { "type": "string", "enum": ["bedbound", "assisted", "ambulatory"] },
+        "isolationRequired": { "type": "boolean" },
+        "careStage": { "type": "string", "enum": ["stable", "awaiting_lab", "awaiting_meds", "awaiting_review", "ready_discharge", "discharged"] },
+        "nextAction": { "type": "string", "maxLength": 140 },
+        "assignedNurseName": { "type": "string", "maxLength": 80 },
+        "savedMeters": { "type": "number" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "hospitalId", "mrnCode", "displayLabel", "bedCode", "zoneId", "mobilityLevel", "isolationRequired", "careStage", "nextAction", "assignedNurseName", "savedMeters", "createdBy", "createdAt", "updatedAt"]
+    },
+    "DoctorProfile": {
+      "title": "Doctor Profile",
+      "description": "Hospital physician directory entry assignable to departments and patients.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hospitalId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "fullName": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "specialty": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "departmentId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "licenseNo": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "zoneId": { "type": "string", "enum": ["ward_a", "ward_b", "nurse_hub", "lab", "pharmacy", "imaging", "outpatient", "porter_bay"] },
+        "extension": { "type": "string", "maxLength": 24 },
+        "availability": { "type": "string", "enum": ["available", "in_round", "on_call", "off_duty"] },
+        "photoUrl": { "type": "string", "maxLength": 95000 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "hospitalId", "fullName", "specialty", "departmentId", "licenseNo", "zoneId", "extension", "availability", "photoUrl", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ElectronicTransmission": {
+      "title": "Electronic Transmission",
+      "description": "Electronic transfer of patient clinical information between hospital departments.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hospitalId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "patientMrn": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "patientName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "fromDepartment": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "toDepartment": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "targetDoctorName": { "type": "string", "maxLength": 80 },
+        "recordType": { "type": "string", "enum": ["referral", "lab_order", "imaging_request", "pharmacy_rx", "handover", "discharge_summary"] },
+        "urgency": { "type": "string", "enum": ["routine", "urgent", "stat"] },
+        "clinicalSummary": { "type": "string", "minLength": 4, "maxLength": 400 },
+        "vitalsSnapshot": { "type": "string", "maxLength": 140 },
+        "status": { "type": "string", "enum": ["sent", "received", "reviewed", "returned"] },
+        "sentByName": { "type": "string", "maxLength": 80 },
+        "savedMeters": { "type": "number" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "hospitalId", "patientMrn", "patientName", "fromDepartment", "toDepartment", "targetDoctorName", "recordType", "urgency", "clinicalSummary", "vitalsSnapshot", "status", "sentByName", "savedMeters", "createdBy", "createdAt", "updatedAt"]
+    },
+    "HospitalNotification": {
+      "title": "Hospital Notification",
+      "description": "Real-time operational alert broadcast across the hospital workspace.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hospitalId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 2, "maxLength": 260 },
+        "category": { "type": "string", "enum": ["patient", "transmission", "dispatch", "round", "mpesa", "doctor", "system"] },
+        "severity": { "type": "string", "enum": ["info", "warning", "urgent", "success"] },
+        "departmentId": { "type": "string", "maxLength": 64 },
+        "read": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "hospitalId", "title", "message", "category", "severity", "departmentId", "read", "createdBy", "createdAt"]
+    },
+    "MpesaPayment": {
+      "title": "M-Pesa Payment",
+      "description": "M-Pesa Daraja STK Push billing transaction record for hospital services.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hospitalId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "patientMrn": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "patientName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "departmentId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "serviceType": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "phoneNumber": { "type": "string", "minLength": 10, "maxLength": 15, "pattern": "^254[17][0-9]{8}$" },
+        "amountKes": { "type": "number" },
+        "checkoutRequestId": { "type": "string", "maxLength": 80 },
+        "mpesaReceipt": { "type": "string", "maxLength": 40 },
+        "mode": { "type": "string", "enum": ["live", "sandbox_preview"] },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "failed", "cancelled"] },
+        "initiatedByName": { "type": "string", "maxLength": 80 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "hospitalId", "patientMrn", "patientName", "departmentId", "serviceType", "phoneNumber", "amountKes", "checkoutRequestId", "mpesaReceipt", "mode", "status", "initiatedByName", "createdBy", "createdAt", "updatedAt"]
+    },
+    "DispatchTask": {
+      "title": "Dispatch Task",
+      "description": "Consolidated hospital corridor delivery, specimen pickup, or escort task.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hospitalId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["specimen_pickup", "medication_delivery", "equipment_transfer", "patient_escort", "imaging_transport"] },
+        "originZone": { "type": "string", "enum": ["ward_a", "ward_b", "nurse_hub", "lab", "pharmacy", "imaging", "outpatient", "porter_bay"] },
+        "destinationZone": { "type": "string", "enum": ["ward_a", "ward_b", "nurse_hub", "lab", "pharmacy", "imaging", "outpatient", "porter_bay"] },
+        "patientMrn": { "type": "string", "maxLength": 32 },
+        "priority": { "type": "string", "enum": ["routine", "urgent", "stat"] },
+        "status": { "type": "string", "enum": ["queued", "batched", "en_route", "delivered", "cancelled"] },
+        "batchId": { "type": "string", "maxLength": 64 },
+        "assignedToName": { "type": "string", "maxLength": 80 },
+        "savedMeters": { "type": "number" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "hospitalId", "title", "category", "originZone", "destinationZone", "patientMrn", "priority", "status", "batchId", "assignedToName", "savedMeters", "createdBy", "createdAt", "updatedAt"]
+    },
+    "RemoteRound": {
+      "title": "Remote Round",
+      "description": "Bedside remote consultation or async department review avoiding clinician/patient travel.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hospitalId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "patientMrn": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "bedCode": { "type": "string", "minLength": 2, "maxLength": 20, "pattern": "^[A-Za-z0-9\\-]+$" },
+        "zoneId": { "type": "string", "enum": ["ward_a", "ward_b", "nurse_hub", "lab", "pharmacy", "imaging", "outpatient", "porter_bay"] },
+        "specialty": { "type": "string", "enum": ["internal_med", "cardiology", "pharmacy", "radiology", "lab", "nursing"] },
+        "mode": { "type": "string", "enum": ["bedside_video", "async_review", "digital_rx", "bedside_draw"] },
+        "summary": { "type": "string", "minLength": 4, "maxLength": 280 },
+        "resolutionNote": { "type": "string", "maxLength": 280 },
+        "status": { "type": "string", "enum": ["requested", "in_review", "resolved", "cancelled"] },
+        "requestedByName": { "type": "string", "maxLength": 80 },
+        "savedMeters": { "type": "number" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "hospitalId", "patientMrn", "bedCode", "zoneId", "specialty", "mode", "summary", "resolutionNote", "status", "requestedByName", "savedMeters", "createdBy", "createdAt", "updatedAt"]
+    },
+    "HospitalMeta": {
+      "title": "Hospital Meta Sentinel",
+      "description": "One-time workspace seed flag.",
+      "type": "object",
+      "properties": {
+        "hospitalId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "seeded": { "type": "boolean" },
+        "seededBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "seededAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hospitalId", "seeded", "seededBy", "seededAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserAccount" },
+      "description": "Private user account records with email PII restricted to owner or admin."
+    },
+    "/staff_public/{userId}": {
+      "schema": { "$ref": "StaffPublic" },
+      "description": "Non-PII staff roster and role assignment records."
+    },
+    "/admins/{userId}": {
+      "schema": "AdminMarker",
+      "description": "Admin authorization sentinel documents."
+    },
+    "/patients/{patientId}": {
+      "schema": { "$ref": "PatientRecord" },
+      "description": "Full bedside patient routing records with optional compressed photo."
+    },
+    "/doctors/{doctorId}": {
+      "schema": { "$ref": "DoctorProfile" },
+      "description": "Hospital doctors directory across 36 departments."
+    },
+    "/transmissions/{transmissionId}": {
+      "schema": { "$ref": "ElectronicTransmission" },
+      "description": "Electronic patient information transmissions across departments."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "HospitalNotification" },
+      "description": "Real-time hospital operational notifications."
+    },
+    "/mpesaPayments/{paymentId}": {
+      "schema": { "$ref": "MpesaPayment" },
+      "description": "M-Pesa Daraja payment requests and receipts."
+    },
+    "/dispatches/{dispatchId}": {
+      "schema": { "$ref": "DispatchTask" },
+      "description": "Consolidated hospital corridor delivery and transport requests."
+    },
+    "/remoteRounds/{roundId}": {
+      "schema": { "$ref": "RemoteRound" },
+      "description": "Remote bedside consultations and digital handoff reviews."
+    },
+    "/meta/{metaId}": {
+      "schema": { "$ref": "HospitalMeta" },
+      "description": "Workspace initialization sentinel flags."
+    }
+  }
+}

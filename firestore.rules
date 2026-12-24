@@ -1,0 +1,617 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Security Primitives ----------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidHospitalId(hid) {
+      return hid is string && hid == 'st-jude-l2';
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() &&
+        request.auth.token.email == 'eliudoluoch246@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isHospitalStaff() {
+      return isAdmin() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/staff_public/$(request.auth.uid))
+      );
+    }
+
+    function isValidRole(role) {
+      return role in ['admin', 'doctor', 'nurse', 'porter', 'pharmacist', 'lab_tech'];
+    }
+
+    function isValidDepartment(dept) {
+      return dept is string && dept.size() >= 2 && dept.size() <= 64 && dept.matches('^[a-z0-9_\\-]+$');
+    }
+
+    function isValidZone(zone) {
+      return zone in ['ward_a', 'ward_b', 'nurse_hub', 'lab', 'pharmacy', 'imaging', 'outpatient', 'porter_bay'];
+    }
+
+    function isValidPhotoUrl(url) {
+      return url is string && url.size() <= 95000 && (
+        url == '' ||
+        url.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$') ||
+        url.matches('^https://.*')
+      );
+    }
+
+    // ---------- Validation Blueprints (No existing()/diff() inside) ----------
+    function isValidUserAccount(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'department', 'hospitalId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'department', 'hospitalId', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        isValidRole(data.role) &&
+        isValidDepartment(data.department) &&
+        isValidHospitalId(data.hospitalId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStaffPublic(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'department', 'shiftZone', 'hospitalId', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'role', 'department', 'shiftZone', 'hospitalId', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        isValidRole(data.role) &&
+        isValidDepartment(data.department) &&
+        isValidZone(data.shiftZone) &&
+        isValidHospitalId(data.hospitalId) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminMarker(data) {
+      return data.keys().hasAll(['uid', 'grantedBy', 'grantedAt']) &&
+        data.keys().hasOnly(['uid', 'grantedBy', 'grantedAt']) &&
+        isValidId(data.uid) &&
+        isValidId(data.grantedBy) &&
+        data.grantedAt is timestamp;
+    }
+
+    function isValidPatient(data) {
+      return data.keys().hasAll([
+          'id', 'hospitalId', 'mrnCode', 'displayLabel', 'bedCode', 'zoneId',
+          'mobilityLevel', 'isolationRequired', 'careStage', 'nextAction',
+          'assignedNurseName', 'savedMeters', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'hospitalId', 'mrnCode', 'displayLabel', 'bedCode', 'zoneId',
+          'mobilityLevel', 'isolationRequired', 'careStage', 'nextAction',
+          'assignedNurseName', 'savedMeters', 'createdBy', 'createdAt', 'updatedAt',
+          'dateOfBirth', 'gender', 'bloodGroup', 'departmentId', 'assignedDoctorName',
+          'allergies', 'diagnosis', 'photoUrl'
+        ]) &&
+        isValidId(data.id) &&
+        isValidHospitalId(data.hospitalId) &&
+        data.mrnCode is string && data.mrnCode.size() >= 3 && data.mrnCode.size() <= 32 && data.mrnCode.matches('^[A-Z0-9\\-]+$') &&
+        data.displayLabel is string && data.displayLabel.size() >= 2 && data.displayLabel.size() <= 80 &&
+        data.bedCode is string && data.bedCode.size() >= 2 && data.bedCode.size() <= 20 && data.bedCode.matches('^[A-Za-z0-9\\-]+$') &&
+        isValidZone(data.zoneId) &&
+        data.mobilityLevel in ['bedbound', 'assisted', 'ambulatory'] &&
+        data.isolationRequired is bool &&
+        data.careStage in ['stable', 'awaiting_lab', 'awaiting_meds', 'awaiting_review', 'ready_discharge', 'discharged'] &&
+        data.nextAction is string && data.nextAction.size() <= 140 &&
+        data.assignedNurseName is string && data.assignedNurseName.size() <= 80 &&
+        data.savedMeters is number && data.savedMeters >= 0 && data.savedMeters <= 50000 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        (!('dateOfBirth' in data) || (data.dateOfBirth is string && data.dateOfBirth.size() <= 20)) &&
+        (!('gender' in data) || (data.gender in ['female', 'male', 'other', 'unspecified'])) &&
+        (!('bloodGroup' in data) || (data.bloodGroup in ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'unknown'])) &&
+        (!('departmentId' in data) || isValidDepartment(data.departmentId)) &&
+        (!('assignedDoctorName' in data) || (data.assignedDoctorName is string && data.assignedDoctorName.size() <= 80)) &&
+        (!('allergies' in data) || (data.allergies is string && data.allergies.size() <= 180)) &&
+        (!('diagnosis' in data) || (data.diagnosis is string && data.diagnosis.size() <= 200)) &&
+        (!('photoUrl' in data) || isValidPhotoUrl(data.photoUrl));
+    }
+
+    function isValidDoctor(data) {
+      return data.keys().hasAll([
+          'id', 'hospitalId', 'fullName', 'specialty', 'departmentId', 'licenseNo',
+          'zoneId', 'extension', 'availability', 'photoUrl', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'hospitalId', 'fullName', 'specialty', 'departmentId', 'licenseNo',
+          'zoneId', 'extension', 'availability', 'photoUrl', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidHospitalId(data.hospitalId) &&
+        data.fullName is string && data.fullName.size() >= 3 && data.fullName.size() <= 80 &&
+        data.specialty is string && data.specialty.size() >= 2 && data.specialty.size() <= 80 &&
+        isValidDepartment(data.departmentId) &&
+        data.licenseNo is string && data.licenseNo.size() >= 3 && data.licenseNo.size() <= 40 &&
+        isValidZone(data.zoneId) &&
+        data.extension is string && data.extension.size() <= 24 &&
+        data.availability in ['available', 'in_round', 'on_call', 'off_duty'] &&
+        isValidPhotoUrl(data.photoUrl) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTransmission(data) {
+      return data.keys().hasAll([
+          'id', 'hospitalId', 'patientMrn', 'patientName', 'fromDepartment', 'toDepartment',
+          'targetDoctorName', 'recordType', 'urgency', 'clinicalSummary', 'vitalsSnapshot',
+          'status', 'sentByName', 'savedMeters', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'hospitalId', 'patientMrn', 'patientName', 'fromDepartment', 'toDepartment',
+          'targetDoctorName', 'recordType', 'urgency', 'clinicalSummary', 'vitalsSnapshot',
+          'status', 'sentByName', 'savedMeters', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidHospitalId(data.hospitalId) &&
+        data.patientMrn is string && data.patientMrn.size() >= 3 && data.patientMrn.size() <= 32 && data.patientMrn.matches('^[A-Z0-9\\-]+$') &&
+        data.patientName is string && data.patientName.size() >= 2 && data.patientName.size() <= 80 &&
+        isValidDepartment(data.fromDepartment) &&
+        isValidDepartment(data.toDepartment) &&
+        data.targetDoctorName is string && data.targetDoctorName.size() <= 80 &&
+        data.recordType in ['referral', 'lab_order', 'imaging_request', 'pharmacy_rx', 'handover', 'discharge_summary'] &&
+        data.urgency in ['routine', 'urgent', 'stat'] &&
+        data.clinicalSummary is string && data.clinicalSummary.size() >= 4 && data.clinicalSummary.size() <= 400 &&
+        data.vitalsSnapshot is string && data.vitalsSnapshot.size() <= 140 &&
+        data.status in ['sent', 'received', 'reviewed', 'returned'] &&
+        data.sentByName is string && data.sentByName.size() <= 80 &&
+        data.savedMeters is number && data.savedMeters >= 0 && data.savedMeters <= 50000 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+          'id', 'hospitalId', 'title', 'message', 'category', 'severity',
+          'departmentId', 'read', 'createdBy', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'hospitalId', 'title', 'message', 'category', 'severity',
+          'departmentId', 'read', 'createdBy', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidHospitalId(data.hospitalId) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        data.message is string && data.message.size() >= 2 && data.message.size() <= 260 &&
+        data.category in ['patient', 'transmission', 'dispatch', 'round', 'mpesa', 'doctor', 'system'] &&
+        data.severity in ['info', 'warning', 'urgent', 'success'] &&
+        data.departmentId is string && data.departmentId.size() <= 64 &&
+        data.read is bool &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMpesaPayment(data) {
+      return data.keys().hasAll([
+          'id', 'hospitalId', 'patientMrn', 'patientName', 'departmentId', 'serviceType',
+          'phoneNumber', 'amountKes', 'checkoutRequestId', 'mpesaReceipt', 'mode',
+          'status', 'initiatedByName', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'hospitalId', 'patientMrn', 'patientName', 'departmentId', 'serviceType',
+          'phoneNumber', 'amountKes', 'checkoutRequestId', 'mpesaReceipt', 'mode',
+          'status', 'initiatedByName', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidHospitalId(data.hospitalId) &&
+        data.patientMrn is string && data.patientMrn.size() >= 3 && data.patientMrn.size() <= 32 && data.patientMrn.matches('^[A-Z0-9\\-]+$') &&
+        data.patientName is string && data.patientName.size() >= 2 && data.patientName.size() <= 80 &&
+        isValidDepartment(data.departmentId) &&
+        data.serviceType is string && data.serviceType.size() >= 2 && data.serviceType.size() <= 80 &&
+        data.phoneNumber is string && data.phoneNumber.matches('^254[17][0-9]{8}$') &&
+        data.amountKes is number && data.amountKes >= 1 && data.amountKes <= 500000 &&
+        data.checkoutRequestId is string && data.checkoutRequestId.size() <= 80 &&
+        data.mpesaReceipt is string && data.mpesaReceipt.size() <= 40 &&
+        data.mode in ['live', 'sandbox_preview'] &&
+        data.status in ['pending', 'confirmed', 'failed', 'cancelled'] &&
+        data.initiatedByName is string && data.initiatedByName.size() <= 80 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDispatch(data) {
+      return data.keys().hasAll([
+          'id', 'hospitalId', 'title', 'category', 'originZone', 'destinationZone',
+          'patientMrn', 'priority', 'status', 'batchId', 'assignedToName',
+          'savedMeters', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'hospitalId', 'title', 'category', 'originZone', 'destinationZone',
+          'patientMrn', 'priority', 'status', 'batchId', 'assignedToName',
+          'savedMeters', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidHospitalId(data.hospitalId) &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+        data.category in ['specimen_pickup', 'medication_delivery', 'equipment_transfer', 'patient_escort', 'imaging_transport'] &&
+        isValidZone(data.originZone) &&
+        isValidZone(data.destinationZone) &&
+        data.patientMrn is string && data.patientMrn.size() <= 32 &&
+        data.priority in ['routine', 'urgent', 'stat'] &&
+        data.status in ['queued', 'batched', 'en_route', 'delivered', 'cancelled'] &&
+        data.batchId is string && data.batchId.size() <= 64 &&
+        data.assignedToName is string && data.assignedToName.size() <= 80 &&
+        data.savedMeters is number && data.savedMeters >= 0 && data.savedMeters <= 50000 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRemoteRound(data) {
+      return data.keys().hasAll([
+          'id', 'hospitalId', 'patientMrn', 'bedCode', 'zoneId', 'specialty',
+          'mode', 'summary', 'resolutionNote', 'status', 'requestedByName',
+          'savedMeters', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'hospitalId', 'patientMrn', 'bedCode', 'zoneId', 'specialty',
+          'mode', 'summary', 'resolutionNote', 'status', 'requestedByName',
+          'savedMeters', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidHospitalId(data.hospitalId) &&
+        data.patientMrn is string && data.patientMrn.size() >= 3 && data.patientMrn.size() <= 32 && data.patientMrn.matches('^[A-Z0-9\\-]+$') &&
+        data.bedCode is string && data.bedCode.size() >= 2 && data.bedCode.size() <= 20 && data.bedCode.matches('^[A-Za-z0-9\\-]+$') &&
+        isValidZone(data.zoneId) &&
+        data.specialty in ['internal_med', 'cardiology', 'pharmacy', 'radiology', 'lab', 'nursing'] &&
+        data.mode in ['bedside_video', 'async_review', 'digital_rx', 'bedside_draw'] &&
+        data.summary is string && data.summary.size() >= 4 && data.summary.size() <= 280 &&
+        data.resolutionNote is string && data.resolutionNote.size() <= 280 &&
+        data.status in ['requested', 'in_review', 'resolved', 'cancelled'] &&
+        data.requestedByName is string && data.requestedByName.size() <= 80 &&
+        data.savedMeters is number && data.savedMeters >= 0 && data.savedMeters <= 50000 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMeta(data) {
+      return data.keys().hasAll(['hospitalId', 'seeded', 'seededBy', 'seededAt']) &&
+        data.keys().hasOnly(['hospitalId', 'seeded', 'seededBy', 'seededAt']) &&
+        isValidHospitalId(data.hospitalId) &&
+        data.seeded is bool &&
+        isValidId(data.seededBy) &&
+        data.seededAt is timestamp;
+    }
+
+    // ---------- /users/{userId} (Strict PII Isolation) ----------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() && existing().hospitalId == 'st-jude-l2';
+
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserAccount(incoming()) &&
+        incoming().uid == userId &&
+        incoming().email == request.auth.token.email &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (incoming().role == 'nurse' || isBootstrappedAdmin());
+
+      allow update: if isValidId(userId) &&
+        isValidUserAccount(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().hospitalId == existing().hospitalId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'department', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // ---------- /staff_public/{userId} (Non-PII Roster) ----------
+    match /staff_public/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isHospitalStaff());
+      allow list: if isHospitalStaff() && existing().hospitalId == 'st-jude-l2';
+
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidStaffPublic(incoming()) &&
+        incoming().uid == userId &&
+        incoming().updatedAt == request.time &&
+        (incoming().role == 'nurse' || isBootstrappedAdmin());
+
+      allow update: if isValidId(userId) &&
+        isValidStaffPublic(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().hospitalId == existing().hospitalId &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'department', 'shiftZone', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // ---------- /admins/{userId} ----------
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) &&
+        isAdmin() &&
+        isValidAdminMarker(incoming()) &&
+        incoming().uid == userId &&
+        incoming().grantedBy == request.auth.uid &&
+        incoming().grantedAt == request.time;
+
+      allow update: if false;
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // ---------- /patients/{patientId} ----------
+    match /patients/{patientId} {
+      allow get: if isValidId(patientId) && isHospitalStaff() && existing().hospitalId == 'st-jude-l2';
+      allow list: if isHospitalStaff() && existing().hospitalId == 'st-jude-l2';
+
+      allow create: if isValidId(patientId) &&
+        isValidPatient(incoming()) &&
+        isHospitalStaff() &&
+        incoming().id == patientId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(patientId) &&
+        isValidPatient(incoming()) &&
+        isHospitalStaff() &&
+        incoming().id == existing().id &&
+        incoming().hospitalId == existing().hospitalId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            existing().careStage != 'discharged' && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['careStage', 'nextAction', 'savedMeters', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['zoneId', 'bedCode', 'departmentId', 'assignedNurseName', 'assignedDoctorName', 'mobilityLevel', 'isolationRequired', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['displayLabel', 'dateOfBirth', 'gender', 'bloodGroup', 'allergies', 'diagnosis', 'photoUrl', 'updatedAt'])
+            )
+          )
+        );
+
+      allow delete: if isValidId(patientId) && isAdmin();
+    }
+
+    // ---------- /doctors/{doctorId} ----------
+    match /doctors/{doctorId} {
+      allow get: if isValidId(doctorId) && isHospitalStaff() && existing().hospitalId == 'st-jude-l2';
+      allow list: if isHospitalStaff() && existing().hospitalId == 'st-jude-l2';
+
+      allow create: if isValidId(doctorId) &&
+        isValidDoctor(incoming()) &&
+        isHospitalStaff() &&
+        incoming().id == doctorId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(doctorId) &&
+        isValidDoctor(incoming()) &&
+        isHospitalStaff() &&
+        incoming().id == existing().id &&
+        incoming().hospitalId == existing().hospitalId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['availability', 'zoneId', 'extension', 'updatedAt'])
+        );
+
+      allow delete: if isValidId(doctorId) && isAdmin();
+    }
+
+    // ---------- /transmissions/{transmissionId} ----------
+    match /transmissions/{transmissionId} {
+      allow get: if isValidId(transmissionId) && isHospitalStaff() && existing().hospitalId == 'st-jude-l2';
+      allow list: if isHospitalStaff() && existing().hospitalId == 'st-jude-l2';
+
+      allow create: if isValidId(transmissionId) &&
+        isValidTransmission(incoming()) &&
+        isHospitalStaff() &&
+        incoming().id == transmissionId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(transmissionId) &&
+        isValidTransmission(incoming()) &&
+        isHospitalStaff() &&
+        incoming().id == existing().id &&
+        incoming().hospitalId == existing().hospitalId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            existing().status != 'reviewed' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(transmissionId) && isAdmin();
+    }
+
+    // ---------- /notifications/{notificationId} ----------
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isHospitalStaff() && existing().hospitalId == 'st-jude-l2';
+      allow list: if isHospitalStaff() && existing().hospitalId == 'st-jude-l2';
+
+      allow create: if isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        isHospitalStaff() &&
+        incoming().id == notificationId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update: if isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        isHospitalStaff() &&
+        incoming().id == existing().id &&
+        incoming().hospitalId == existing().hospitalId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+
+      allow delete: if isValidId(notificationId) && isAdmin();
+    }
+
+    // ---------- /mpesaPayments/{paymentId} ----------
+    match /mpesaPayments/{paymentId} {
+      allow get: if isValidId(paymentId) && isHospitalStaff() && existing().hospitalId == 'st-jude-l2';
+      allow list: if isHospitalStaff() && existing().hospitalId == 'st-jude-l2';
+
+      allow create: if isValidId(paymentId) &&
+        isValidMpesaPayment(incoming()) &&
+        isHospitalStaff() &&
+        incoming().id == paymentId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(paymentId) &&
+        isValidMpesaPayment(incoming()) &&
+        isHospitalStaff() &&
+        incoming().id == existing().id &&
+        incoming().hospitalId == existing().hospitalId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            existing().status == 'pending' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'mpesaReceipt', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(paymentId) && isAdmin();
+    }
+
+    // ---------- /dispatches/{dispatchId} ----------
+    match /dispatches/{dispatchId} {
+      allow get: if isValidId(dispatchId) && isHospitalStaff() && existing().hospitalId == 'st-jude-l2';
+      allow list: if isHospitalStaff() && existing().hospitalId == 'st-jude-l2';
+
+      allow create: if isValidId(dispatchId) &&
+        isValidDispatch(incoming()) &&
+        isHospitalStaff() &&
+        incoming().id == dispatchId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(dispatchId) &&
+        isValidDispatch(incoming()) &&
+        isHospitalStaff() &&
+        incoming().id == existing().id &&
+        incoming().hospitalId == existing().hospitalId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            !(existing().status in ['delivered', 'cancelled']) && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'batchId', 'savedMeters', 'assignedToName', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignedToName', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['priority', 'updatedAt'])
+            )
+          )
+        );
+
+      allow delete: if isValidId(dispatchId) && isAdmin();
+    }
+
+    // ---------- /remoteRounds/{roundId} ----------
+    match /remoteRounds/{roundId} {
+      allow get: if isValidId(roundId) && isHospitalStaff() && existing().hospitalId == 'st-jude-l2';
+      allow list: if isHospitalStaff() && existing().hospitalId == 'st-jude-l2';
+
+      allow create: if isValidId(roundId) &&
+        isValidRemoteRound(incoming()) &&
+        isHospitalStaff() &&
+        incoming().id == roundId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(roundId) &&
+        isValidRemoteRound(incoming()) &&
+        isHospitalStaff() &&
+        incoming().id == existing().id &&
+        incoming().hospitalId == existing().hospitalId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            !(existing().status in ['resolved', 'cancelled']) && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolutionNote', 'savedMeters', 'updatedAt'])
+            )
+          )
+        );
+
+      allow delete: if isValidId(roundId) && isAdmin();
+    }
+
+    // ---------- /meta/{metaId} ----------
+    match /meta/{metaId} {
+      allow get: if isValidId(metaId) && isHospitalStaff();
+      allow list: if false;
+
+      allow create: if isValidId(metaId) &&
+        isValidMeta(incoming()) &&
+        isHospitalStaff() &&
+        incoming().seededBy == request.auth.uid &&
+        incoming().seededAt == request.time;
+
+      allow update: if isValidId(metaId) && isAdmin() && isValidMeta(incoming()) && incoming().seededAt == request.time;
+      allow delete: if isValidId(metaId) && isAdmin();
+    }
+  }
+}
